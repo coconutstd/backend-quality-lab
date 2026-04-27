@@ -1,0 +1,26 @@
+# 환경변수 — 규칙 B4: .env.example 만 커밋, 실제 시크릿 파일은 제외
+.env
+.env.local
+.env.*.local
+
+# 빌드 아티팩트
+dist/
+node_modules/
+
+# 커버리지
+coverage/
+
+# OS
+.DS_Store
+
+# 테스트/도구 산출물
+pacts/
+*.tsbuildinfo
+.claude/cache/
+
+# IDE
+.idea/
+.vscode/
+
+# 로컬 settings (.claude/settings.json 은 커밋, .local 만 제외)
+.claude/settings.local.json

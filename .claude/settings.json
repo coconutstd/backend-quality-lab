@@ -1,0 +1,27 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node .claude/hooks/guard-always-layer.mjs",
+            "statusMessage": "항상 계층 B1~B6 검사 중..."
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node .claude/hooks/auto-review.mjs",
+            "statusMessage": "변경분 자동 리뷰 트리거 중..."
+          }
+        ]
+      }
+    ]
+  }
+}

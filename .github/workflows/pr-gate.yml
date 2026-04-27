@@ -1,0 +1,81 @@
+name: PR gate
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  gate-fast:
+    # 실험 14 — 가벼운 게이트(Docker 불필요).
+    # lint + typecheck + security + test(단위) + detect:multi-write + openapi:check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run pr:gate
+
+  gate-heavy:
+    # 실험 14 — 무거운 게이트 (testcontainers + property + migration dry-run).
+    # gate-fast 통과 후에만 실행해 빠른 fail-fast 유지.
+    runs-on: ubuntu-latest
+    needs: gate-fast
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: test:e2e (testcontainers)
+        # testcontainers 는 Docker socket 필요 — runs-on: ubuntu-latest 는 기본 제공.
+        run: npm run test:e2e
+        env:
+          DB_HOST: localhost
+          DB_PORT: 5432
+          DB_USER: test
+          DB_PASSWORD: test
+          DB_NAME: test
+      - name: test:property (fast-check)
+        run: npm run test:property
+      - name: migration:dry
+        run: npm run migration:dry
+        env:
+          DB_HOST: localhost
+          DB_PORT: 5432
+          DB_USER: test
+          DB_PASSWORD: test
+          DB_NAME: test
+
+  contract:
+    # 실험 14 — Pact consumer-driven contract test (실험 09).
+    # OpenAPI drift / contract 변경 PR 에서만 의미 있지만 항상 실행해 회귀 보호.
+    runs-on: ubuntu-latest
+    needs: gate-fast
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run test:pact:consumer

@@ -1,0 +1,19 @@
+#!/bin/sh
+# 실험 14: pre-push 게이트
+# 푸시 전에 fast 게이트(`npm run pr:gate`)를 실행해 lint/typecheck/test/보안/멀티쓰기/OpenAPI drift 를 확인.
+# heavy 단계(test:e2e, property, migration:dry)는 CI 에서 `pr:gate:full` 로.
+#
+# 우회: SKIP_PR_GATE=1 git push   (긴급 핫픽스 등)
+
+set -e
+
+if [ "${SKIP_PR_GATE:-0}" = "1" ]; then
+  echo "⚠️  SKIP_PR_GATE=1 — pre-push 게이트 우회"
+  exit 0
+fi
+
+echo "🔒 pre-push: npm run pr:gate (lint + typecheck + security + test + multi-write + openapi)"
+echo "   heavy 단계(e2e/property/migration:dry)는 CI 에서 실행됩니다."
+echo ""
+
+npm run pr:gate
