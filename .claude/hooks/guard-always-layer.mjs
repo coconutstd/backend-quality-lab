@@ -29,7 +29,8 @@ if (!filePath.endsWith('.ts')) process.exit(0);
 const rules = [
   {
     id: 'B1',
-    re: /: any\b|as any\b/,
+    // : any / :any / <any / , any (generic) / as any / any[]
+    re: /[:<,]\s*any\b|\bas\s+any\b|\bany\s*\[\]/,
     msg: '[B1] any 사용 금지. unknown + 타입 가드로 대체하세요.',
   },
   {

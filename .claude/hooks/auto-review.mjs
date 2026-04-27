@@ -28,7 +28,6 @@ const MARKER_PREFIX = 'reviewed-';
 const PRUNE_SENTINEL = '.last-prune';
 const MARKER_TTL_MS = 1000 * 60 * 60 * 24 * 7;
 const PRUNE_INTERVAL_MS = 1000 * 60 * 60 * 24;
-const MAX_HASH_BYTES = 256 * 1024;
 
 const CODE_EXT = /\.(ts|mjs|cjs|js)$/;
 const IGNORE_DIR = /^(node_modules|dist|coverage|pacts|\.claude\/cache)\//;
@@ -101,17 +100,15 @@ function collectChangedFiles() {
 }
 
 function computeFingerprint(files) {
+  // 매 Stop 마다 호출되는 hot path — size+mtime 만으로 충분.
+  // mtime 은 모든 write 마다 업데이트되므로 내용 hash 없이도 변경 감지 OK.
   const hasher = createHash('sha1');
-  for (const f of files.sort()) {
+  for (const f of [...files].sort()) {
     hasher.update(f);
     hasher.update('\0');
     try {
       const st = statSync(f);
       hasher.update(`${st.size}:${st.mtimeMs}`);
-      if (st.size <= MAX_HASH_BYTES) {
-        hasher.update('\0');
-        hasher.update(readFileSync(f));
-      }
     } catch {
       hasher.update('<missing>');
     }

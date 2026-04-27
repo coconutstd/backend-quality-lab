@@ -4,9 +4,26 @@ import tsParser from '@typescript-eslint/parser';
 
 export default [
   {
-    ignores: ['dist/**', 'node_modules/**', 'coverage/**', 'pacts/**', '**/*.js'],
+    ignores: ['dist/**', 'node_modules/**', 'coverage/**', 'pacts/**', 'starter/**', '**/*.js'],
   },
   js.configs.recommended,
+  {
+    files: ['scripts/**/*.mjs', '.claude/hooks/**/*.mjs'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'module',
+      globals: {
+        process: 'readonly',
+        console: 'readonly',
+        Buffer: 'readonly',
+        URL: 'readonly',
+        setTimeout: 'readonly',
+      },
+    },
+    rules: {
+      'no-unused-vars': ['warn', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
+    },
+  },
   {
     files: ['{src,test,scripts}/**/*.ts'],
     languageOptions: {

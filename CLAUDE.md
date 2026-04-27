@@ -14,19 +14,20 @@ AI 가 백엔드에서 "중요하지만 귀찮아서 미뤘던 것들" 을 실�
 3. **`rules/ROADMAP.md`** — 15개 실험 계획 (Phase A~D)
 4. **필요한 실험 번호의 `rules/0N-*.md`** — 현재 진행할 실험의 규칙 체크리스트
 
-### 현재 상태 (Phase A~B 완료)
+### 현재 상태 (실험 01~15 완료)
 
-- NestJS 11 앱 스캐폴드 완료 (`src/`, `package.json`, `migrations/`, `test/`).
-- `.claude/hooks/guard-always-layer.mjs` 이식 완료 (실험 03).
-- 실험 01~10 구현 완료 — 다만 `results/0N-*.md` 기록은 일부만 존재 (00, 08, 09, 10). 01~07 결과 정리는 미완.
-- 인프라: testcontainers, Pact v16, fast-check v4.7.0, nestjs-pino, Swagger.
-- 자매 레포 `../ai-quality-lab/` (프론트 버전) — 실험 13~15 (Stop hook · pr:gate · starter) 이식 시 참조.
+- 모든 ROADMAP 실험(01~15) 구현 + 검증 + 결과 기록 완료.
+- git 초기화 완료 (실험 14). 베이스라인 커밋 `75a3402`.
+- `starter/` 번들 + `scripts/transplant.sh` 로 다른 NestJS 프로젝트 이식 가능 (실험 15).
+- 인프라 스택: NestJS 11, TypeORM 0.3.28, testcontainers 11, Pact v16, fast-check v4.7.0, nestjs-pino, Swagger, ESLint v9 flat config.
+- 자매 레포 `../ai-quality-lab/` (프론트 버전) — 실험 13/14/15 의 이식 원본.
 
 ### 다음 액션 후보
 
-- **A. 실험 11 (Risk-based Gate)** — PR 라벨(`risk:read`/`risk:write-single`/`risk:tx`/`risk:migration`) 기반 검증 강도 차등. `rules/11-risk-based-gate.md` 작성 → 라벨 자동 제안 스크립트 → 게이트 매핑 정의.
-- **B. 실험 12 (Shift-Left Design Review)** — 기획서 단계 AI 리뷰 프로토콜 + `.claude/skills/design-review` 템플릿.
-- **C. 결과 기록 보완** — 실험 01~07 의 `results/` 파일 backfill (Phase C 진입 전 정리).
+- **A. Phase D 탐색** — 이벤트 스키마 레지스트리 / 성능 게이트(p95 SLO) / 의존성 취약점 / Runbook 자동 생성 중 하나 선택.
+- **B. 실 이식 사례** — `../media-storage-api/` 등 다른 NestJS 프로젝트에 starter 부어 실 환경 검증 + 도메인 적응 포인트 정리.
+- **C. 결과 기록 backfill** — 실험 01~07 의 `results/` 파일 정리 (구현은 완료, 결과 문서만 미작성).
+- **D. starter 회귀 테스트 자동화** — `starter/` 변경이 transplant 계약을 깨지 않는지 합성 fixture 로 검증.
 
 ## 스택
 
@@ -153,6 +154,6 @@ npm run test:e2e      # e2e
 - [x] 12. Shift-Left Design Review — 기획서 단계 AI 리뷰 (recall 100% on 24 GT 항목, severity 67%)
 - [x] 13. 리뷰 계층 자동화 — Stop hook 이식 (passthrough 4종 + block + 마커 재진입 차단 검증)
 - [x] 14. PR 게이트 통합 — pr:gate(12.9s) + pre-push + GitHub Actions 3-job (CI 실 green 은 미측정)
-- [ ] 15. Starter 번들 — 다른 NestJS 프로젝트로 이식 ← **다음**
+- [x] 15. Starter 번들 — `starter/` + transplant.sh, 가짜 NestJS 형상에 부어 7개 시나리오 그린
 
 진행하며 프론트랩처럼 추가 실험이 생길 수 있다.

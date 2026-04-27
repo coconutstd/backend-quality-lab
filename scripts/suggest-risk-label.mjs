@@ -10,10 +10,18 @@
 // 출력: 추천 라벨(공백 구분) 또는 JSON. 라벨이 비어있으면 risk:tx 가 fallback.
 
 import { execSync } from 'node:child_process';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const ROOT = resolve(new URL('..', import.meta.url).pathname);
+
+const WRITE_VERBS = ['save', 'insert', 'update', 'delete', 'softDelete', 'softRemove', 'remove'];
+const WRITE_RE = new RegExp(`\\.(${WRITE_VERBS.join('|')})\\s*\\(`);
+const WRITE_RE_GLOBAL = new RegExp(`\\.(${WRITE_VERBS.join('|')})\\s*\\(`, 'g');
+const NON_GET_DECORATOR_RE = /@(Post|Put|Patch|Delete)\(/;
+const TX_RE = /QueryRunner|DataSource\.transaction|dataSource\.transaction|@Transaction/;
+const SWAGGER_RE = /@Api(Response|Operation|OkResponse|CreatedResponse|Body|Query|Param)/;
+
 const args = parseArgs(process.argv.slice(2));
 
 const changed = collectChangedFiles(args);
@@ -58,27 +66,11 @@ function collectChangedFiles(args) {
     paths = args.files;
   } else {
     try {
+      // git diff --name-only HEAD 는 staged + unstaged 변경을 모두 포함하므로 별도 호출 불필요.
       const baseRef = args.base ? `${args.base}...HEAD` : 'HEAD';
-      const out = execSync(`git diff --name-only ${baseRef}`, {
-        cwd: ROOT,
-        stdio: ['ignore', 'pipe', 'ignore'],
-      })
-        .toString()
-        .trim();
-      paths = out ? out.split('\n') : [];
-      const unstaged = execSync('git diff --name-only', {
-        cwd: ROOT,
-        stdio: ['ignore', 'pipe', 'ignore'],
-      })
-        .toString()
-        .trim();
-      if (unstaged) paths.push(...unstaged.split('\n'));
-      const untracked = execSync('git ls-files --others --exclude-standard', {
-        cwd: ROOT,
-        stdio: ['ignore', 'pipe', 'ignore'],
-      })
-        .toString()
-        .trim();
+      const out = gitOut(`git diff --name-only ${baseRef}`);
+      if (out) paths.push(...out.split('\n'));
+      const untracked = gitOut('git ls-files --others --exclude-standard');
       if (untracked) paths.push(...untracked.split('\n'));
     } catch {
       console.error('[suggest-risk-label] git 사용 불가 — --files 로 명시적 파일 목록을 전달하세요.');
@@ -86,14 +78,14 @@ function collectChangedFiles(args) {
     }
   }
   paths = [...new Set(paths)].filter(Boolean);
-  return paths.map((p) => {
-    const abs = resolve(ROOT, p);
-    const exists = existsSync(abs);
-    return {
-      path: p,
-      content: exists ? safeRead(abs) : '',
-    };
-  });
+  return paths.map((p) => ({
+    path: p,
+    content: safeRead(resolve(ROOT, p)),
+  }));
+}
+
+function gitOut(cmd) {
+  return execSync(cmd, { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
 }
 
 function safeRead(p) {
@@ -109,55 +101,42 @@ function analyze(files) {
 
   for (const { path, content } of files) {
     if (path.startsWith('migrations/')) labels.add('risk:migration');
-
     if (path.includes('.entity.ts')) labels.add('risk:migration');
 
-    if (
-      /@Post\(|@Put\(|@Patch\(|@Delete\(/.test(content) ||
-      /\.(save|insert|update|delete|softDelete|softRemove|remove)\s*\(/.test(content)
-    ) {
+    if (NON_GET_DECORATOR_RE.test(content) || WRITE_RE.test(content)) {
       labels.add('risk:write-single');
     }
 
-    if (
-      /QueryRunner|DataSource\.transaction|dataSource\.transaction|@Transaction/.test(content)
-    ) {
-      labels.add('risk:tx');
-    }
-
+    if (TX_RE.test(content)) labels.add('risk:tx');
     if (multiWriteInOneMethod(content)) labels.add('risk:tx');
 
-    if (
-      path.endsWith('.controller.ts') &&
-      /@ApiResponse|@ApiOperation|@ApiOkResponse|@ApiCreatedResponse|@ApiBody|@ApiQuery|@ApiParam/.test(
-        content,
-      )
-    ) {
-      labels.add('risk:contract');
-    }
+    if (path.endsWith('.controller.ts') && SWAGGER_RE.test(content)) labels.add('risk:contract');
     if (path.includes('/dto/') && path.endsWith('.dto.ts')) labels.add('risk:contract');
     if (path.includes('pacts/') || path.includes('test/pact/')) labels.add('risk:contract');
     if (path === 'openapi.json' || path.endsWith('/openapi.json')) labels.add('risk:contract');
   }
 
-  if (labels.size === 0) {
-    const onlyReadPaths = files.every(
-      ({ path, content }) =>
-        (path.endsWith('.controller.ts') || path.endsWith('.service.ts') || path.endsWith('.module.ts'))
-          ? !/@Post\(|@Put\(|@Patch\(|@Delete\(|\.(save|insert|update|delete)\s*\(/.test(content)
-          : true,
-    );
-    if (onlyReadPaths && files.length > 0) labels.add('risk:read');
+  if (labels.size === 0 && files.length > 0 && files.every(isReadOnlyHandlerFile)) {
+    labels.add('risk:read');
   }
 
   return labels;
 }
 
+function isReadOnlyHandlerFile({ path, content }) {
+  const isHandler =
+    path.endsWith('.controller.ts') || path.endsWith('.service.ts') || path.endsWith('.module.ts');
+  if (!isHandler) return true;
+  return !NON_GET_DECORATOR_RE.test(content) && !WRITE_RE.test(content);
+}
+
+// 주의: 휴리스틱 — 화살표 메서드, 데코레이터 다음 줄, 멀티라인 시그니처는 false-negative 가능.
+// 정확도가 필요해지면 @typescript-eslint/parser 또는 ts-morph 로 교체.
 function multiWriteInOneMethod(src) {
   if (!src) return false;
   const methods = src.split(/^\s*(?:async\s+)?\w+\s*\([^)]*\)\s*[:{]/m);
   return methods.some((chunk) => {
-    const matches = chunk.match(/\.(save|insert|update|delete)\s*\(/g);
+    const matches = chunk.match(WRITE_RE_GLOBAL);
     return matches && matches.length >= 2 && !/QueryRunner|transaction\(/.test(chunk);
   });
 }

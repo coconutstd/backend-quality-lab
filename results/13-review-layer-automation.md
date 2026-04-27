@@ -58,9 +58,37 @@ block 후 같은 변경분 재호출 → 마커 (`reviewed-808f559763b93b31`) �
 | 마커 prefix | `simplified-` | `reviewed-` | 의미 일반화 |
 | 회귀 명령어 | `npm run pr:gate` | `npm run risk:gate -- --auto` | 실험 11 연결 |
 
+## 실 환경 첫 트리거 (실험 14 직후)
+
+실험 14 에서 `git init` 직후, Claude 턴 종료 시 hook 이 실 환경에서 처음 발화.
+
+```
+🔁 auto-review hook — 이번 턴에서 백엔드 코드가 변경되었습니다.
+대상 파일 (40개):
+  - .claude/hooks/auto-review.mjs
+  - .claude/hooks/guard-always-layer.mjs
+  - eslint.config.mjs
+  - migrations/...
+  - src/...
+  ... +20 more
+지문: b8484fd3ea353e7c
+```
+
+**예상치 못한 동작**: 40개 파일이 잡힘. 실제 이번 턴 변경분(rules/14·results/14·CI yml 등)이 아닌, **git init 직후 모든 파일이 untracked → diff HEAD 가 전체 작업트리** 로 인식된 결과.
+
+**의의**:
+- hook 은 명세대로(`git diff HEAD` + 미추적) 동작 — 버그 아님.
+- 하지만 hook 의 안내 메시지("이번 턴에서 변경") 는 사용자/Claude 가 "마지막 턴에 Edit 한 파일" 로 오해하기 쉬움.
+- 실 환경에서는 첫 커밋 전엔 항상 이런 over-trigger 발생.
+
+**대응**:
+- **베이스라인 커밋** (`git commit -m "chore: initial baseline"`) 후엔 `git diff HEAD` 가 비어 hook 이 net-new 변경만 인식. 검증: 커밋 후 `git diff --name-only HEAD | wc -l` = 0.
+- 후속 개선 후보: hook 에 "**세션 시작 시점 SHA 기록 → 그 이후 변경만 비교**" 패턴 — 세션 도중 사용자가 직접 `git checkout` 한 파일을 hook 이 자기 변경으로 오인하는 케이스도 함께 해결.
+- 안내 메시지 개선: "이번 턴에서 변경" → "현재 작업트리에 미커밋 변경이 N개 있습니다" 가 더 정확.
+
 ## 한계
 
-- **백엔드 랩 git 미설정** — 실 트리거를 보려면 `git init` 필요. 실험 14 (pr:gate + GitHub Actions) 와 함께 git 도입 예정. 본 실험은 격리 임시 repo 로 동작 검증만.
+- **백엔드 랩 git 미설정** — 실험 14 에서 `git init` + 베이스라인 커밋으로 해소.
 - **마커 캐시 prune 미실측** — TTL 7일/하루 1회 prune 로직은 구현했지만 실측은 시간 경과 후 가능. 단위 테스트로 시간 모킹은 후속.
 - **block 메시지 의존성** — Claude 가 `simplify` 스킬을 안 부르고 다른 액션을 하면 hook 의 효과가 상실. 본 이식 단계에서는 검증 안 함 — 실험 14 에서 PR 게이트로 사후 보강.
 - **지문 충돌 가능성** — sha1 16자 prefix(64bit) 의 충돌 확률은 무시할 수준이지만 이론적으로 가능. 운영 영향 미미.
